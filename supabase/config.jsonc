@@ -1,0 +1,16 @@
+{
+  "project_id": "todo-list",
+  "auth": {
+    "site_url": "https://straikershowr.github.io/todo-list/",
+    "additional_redirect_urls": [
+      "https://straikershowr.github.io/todo-list/",
+      "http://127.0.0.1:5173/",
+      "http://127.0.0.1:4173/"
+    ],
+    "enable_signup": true,
+    "email": {
+      "enabled": true,
+      "enable_confirmations": true
+    }
+  }
+}
