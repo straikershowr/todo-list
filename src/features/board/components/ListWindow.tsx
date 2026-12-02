@@ -6,6 +6,7 @@ import { useWindowGesture } from '../model/useWindowGesture';
 interface ListWindowProps {
   list: BoardList;
   active: boolean;
+  layer: number;
   scale: number;
   onInteract: () => void;
   onSelect: () => void;
@@ -18,7 +19,7 @@ interface ListWindowProps {
 }
 
 /** Независимое окно списка: геометрия и задачи приходят из модели, жест остаётся локальным. */
-export function ListWindow({ list, active, scale, onInteract, onSelect, onBounds, onRename, onRemove, onAddTask, onToggleTask, onRemoveTask }: ListWindowProps) {
+export function ListWindow({ list, active, layer, scale, onInteract, onSelect, onBounds, onRename, onRemove, onAddTask, onToggleTask, onRemoveTask }: ListWindowProps) {
   const gesture = useWindowGesture(list, onBounds, scale, onInteract);
   const bounds = gesture.preview ?? list;
   const gestureProps = {
@@ -33,7 +34,7 @@ export function ListWindow({ list, active, scale, onInteract, onSelect, onBounds
       className={`list-window${active ? ' is-selected' : ''}${gesture.preview ? ' is-interacting' : ''}`}
       aria-label={`Список «${list.title}»`}
       data-list-id={list.id}
-      style={{ left: bounds.x, top: bounds.y, width: bounds.width, height: bounds.height, zIndex: list.zIndex }}
+      style={{ left: bounds.x, top: bounds.y, width: bounds.width, height: bounds.height, zIndex: layer }}
       onPointerDownCapture={onSelect}
       onFocusCapture={onSelect}
     >

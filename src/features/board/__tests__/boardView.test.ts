@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fitContent, getContentBounds, VIEW_BOTTOM_SPACE, VIEW_PADDING } from '../model/boardView';
+import { fitContent, getBottomSpace, getContentBounds, MAX_SCALE, VIEW_PADDING } from '../model/boardView';
 
 describe('Масштаб полотна', () => {
   it('вписывает все окна с общим коэффициентом и оставляет место панели управления', () => {
@@ -11,7 +11,7 @@ describe('Масштаб полотна', () => {
     const scale = fitContent(bounds, { width: 320, height: 440 });
     expect(scale).toBeLessThan(1);
     expect((bounds.right - bounds.left) * scale).toBeLessThanOrEqual(320 - VIEW_PADDING * 2);
-    expect((bounds.bottom - bounds.top) * scale).toBeLessThanOrEqual(440 - VIEW_PADDING - VIEW_BOTTOM_SPACE);
+    expect((bounds.bottom - bounds.top) * scale).toBeLessThanOrEqual(440 - VIEW_PADDING - getBottomSpace(320));
     expect(lists[0]!.width * scale / (lists[1]!.width * scale)).toBe(2);
   });
 
@@ -22,11 +22,12 @@ describe('Масштаб полотна', () => {
     expect(fitContent(far, viewport)).toBe(fitContent(near, viewport));
   });
 
-  it('сохраняет относительный размер одиночного списка между телефоном и компьютером', () => {
+  it('вписывает выбранный список во всю доступную ширину телефона', () => {
     const bounds = getContentBounds([{ x: 24, y: 24, width: 520, height: 560 }]);
-    const desktop = fitContent(bounds, { width: 1280, height: 900 });
-    const mobile = fitContent(bounds, { width: 390, height: 740 });
-    expect(520 * desktop / (1280 - VIEW_PADDING * 2)).toBeCloseTo(520 * mobile / (390 - VIEW_PADDING * 2), 5);
+    const mobile = fitContent(bounds, { width: 390, height: 740 }, MAX_SCALE);
+    expect(520 * mobile).toBeCloseTo(390 - VIEW_PADDING * 2, 5);
+    const small = getContentBounds([{ x: 24, y: 24, width: 280, height: 340 }]);
+    expect(fitContent(small, { width: 390, height: 740 }, MAX_SCALE)).toBeGreaterThan(1);
   });
 
   it('оставляет обычный масштаб у пустого полотна и до измерения viewport', () => {

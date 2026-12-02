@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { openListSettings } from './helpers';
 
 /** На мобильном проекте отправляем настоящие touch-события через Chromium, на настольном — мышь. */
 async function gesture(page: Page, selector: string, dx: number, dy: number, touch: boolean, beforeRelease?: () => Promise<void>) {
@@ -73,6 +74,7 @@ test('независимые списки, перекрытие, селекты 
   await expect(original.getByRole('checkbox', { name: 'Рабочее дело' })).toHaveCount(0);
 
   await page.getByRole('combobox', { name: 'Выбрать список' }).selectOption({ label: 'Мои задачи' });
+  await openListSettings(page);
   await page.getByRole('combobox', { name: 'Размер списка' }).selectOption('small');
   await page.getByRole('button', { name: 'Параметры' }).click();
   await page.getByRole('spinbutton', { name: 'X', exact: true }).fill('80');

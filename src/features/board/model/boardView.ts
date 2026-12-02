@@ -1,11 +1,14 @@
 import type { Bounds } from './board';
 
-export const VIEW_PADDING = 16;
+export const VIEW_PADDING = 12;
 export const VIEW_BOTTOM_SPACE = 64;
 export const MIN_SCALE = 0.01;
 export const MAX_SCALE = 2;
-// Виртуальная ширина рабочего стола сохраняет относительный размер даже одного списка на телефоне.
-export const REFERENCE_WIDTH = 1280;
+export const COMPACT_WIDTH = 800;
+
+export function getBottomSpace(width: number) {
+  return width > 0 && width <= COMPACT_WIDTH ? 48 : VIEW_BOTTOM_SPACE;
+}
 
 export interface ViewportSize { width: number; height: number }
 export interface ContentBounds { left: number; top: number; right: number; bottom: number }
@@ -26,11 +29,11 @@ export function constrainScale(scale: number) {
 }
 
 /** Один коэффициент для обеих осей сохраняет пропорции окон, текста и расстояний. */
-export function fitContent(bounds: ContentBounds, viewport: ViewportSize): number {
+export function fitContent(bounds: ContentBounds, viewport: ViewportSize, maximum = 1): number {
   if (!viewport.width || !viewport.height || bounds.right === bounds.left || bounds.bottom === bounds.top) return 1;
   return constrainScale(Math.min(
-    1,
-    Math.max(1, viewport.width - VIEW_PADDING * 2) / Math.max(REFERENCE_WIDTH, bounds.right - bounds.left),
-    Math.max(1, viewport.height - VIEW_PADDING - VIEW_BOTTOM_SPACE) / (bounds.bottom - bounds.top),
+    maximum,
+    Math.max(1, viewport.width - VIEW_PADDING * 2) / (bounds.right - bounds.left),
+    Math.max(1, viewport.height - VIEW_PADDING - getBottomSpace(viewport.width)) / (bounds.bottom - bounds.top),
   ));
 }

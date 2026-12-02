@@ -3,11 +3,38 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { App } from '../../../app/App';
-import { BOARD_STORAGE_KEY, loadBoard } from '../lib/boardStorage';
+import { BOARD_STORAGE_KEY, loadBoard, saveBoard } from '../lib/boardStorage';
+import { ACTIVE_LIST_KEY } from '../lib/boardSelection';
 
 const renderApp = () => render(<StrictMode><App /></StrictMode>);
 
 describe('Работа с несколькими списками', () => {
+  it('восстанавливает последний выбор после повторного открытия', async () => {
+    const user = userEvent.setup();
+    const firstMount = renderApp();
+    await user.click(screen.getByRole('button', { name: 'Новый список' }));
+    const id = loadBoard().lists[1]!.id;
+    expect(window.localStorage.getItem(ACTIVE_LIST_KEY)).toBe(id);
+    firstMount.unmount();
+    renderApp();
+    expect(screen.getByRole('combobox', { name: 'Выбрать список' })).toHaveValue(id);
+    expect(screen.getByRole('region', { name: 'Список «Список 2»' })).toHaveClass('is-selected');
+  });
+
+  it('выбирает первый список при устаревшем ID и показывает его поверх других', () => {
+    saveBoard([
+      { id: 'one', title: 'Первый', x: 24, y: 24, width: 520, height: 560, zIndex: 1, tasks: [] },
+      { id: 'two', title: 'Второй', x: 24, y: 24, width: 520, height: 560, zIndex: 2, tasks: [] },
+    ]);
+    window.localStorage.setItem(ACTIVE_LIST_KEY, 'deleted-list');
+    const raw = window.localStorage.getItem(BOARD_STORAGE_KEY);
+    renderApp();
+    const first = screen.getByRole('region', { name: 'Список «Первый»' });
+    expect(screen.getByRole('combobox', { name: 'Выбрать список' })).toHaveValue('one');
+    expect(Number(first.style.zIndex)).toBeGreaterThan(Number(screen.getByRole('region', { name: 'Список «Второй»' }).style.zIndex));
+    expect(window.localStorage.getItem(BOARD_STORAGE_KEY)).toBe(raw);
+  });
+
   it('создаёт независимые списки, переименовывает, сохраняет и удаляет целое окно', async () => {
     const user = userEvent.setup();
     const firstMount = renderApp();

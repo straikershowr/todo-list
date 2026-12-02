@@ -1,16 +1,24 @@
 import { useEffect, useReducer, useRef, useState } from 'react';
 import { isValidTaskTitle, normalizeTaskTitle, type Task } from '../../tasks/model/task';
 import { loadBoard, saveBoard } from '../lib/boardStorage';
+import { loadActiveList, saveActiveList } from '../lib/boardSelection';
 import { constrainBounds, MAX_LIST_TITLE, type BoardList, type Bounds } from './board';
 import { boardReducer } from './boardReducer';
 
-/** Единственный источник данных всех окон; фильтры, черновики и выбранное окно остаются локальным UI. */
+/** Единственный источник данных всех окон; выбранный список сохраняется как отдельное предпочтение. */
 export function useBoard() {
   const [initial] = useState(loadBoard);
   const [lists, dispatch] = useReducer(boardReducer, initial.lists);
   const [storageError, setStorageError] = useState(initial.error);
-  const [activeId, setActiveId] = useState<string | null>([...initial.lists].sort((a, b) => b.zIndex - a.zIndex)[0]?.id ?? null);
+  const [activeId, setActiveId] = useState(() => loadActiveList(initial.lists));
+  const lastSelected = useRef(activeId);
   const lastSaved = useRef(lists);
+
+  useEffect(() => {
+    if (lastSelected.current === activeId) return;
+    saveActiveList(activeId);
+    lastSelected.current = activeId;
+  }, [activeId]);
 
   useEffect(() => {
     // Включая StrictMode: открытие не перезаписывает повреждённые или ещё не перенесённые данные.
@@ -25,6 +33,7 @@ export function useBoard() {
   }, [lists]);
 
   function selectList(id: string) {
+    if (!lists.some((list) => list.id === id)) return;
     setActiveId(id);
     dispatch({ type: 'list-raised', id });
   }
@@ -44,7 +53,7 @@ export function useBoard() {
 
   function removeList(id: string) {
     dispatch({ type: 'list-removed', id });
-    if (activeId === id) setActiveId([...lists].filter((list) => list.id !== id).sort((a, b) => b.zIndex - a.zIndex)[0]?.id ?? null);
+    if (activeId === id) setActiveId(lists.find((list) => list.id !== id)?.id ?? null);
   }
 
   function renameList(id: string, value: string) {

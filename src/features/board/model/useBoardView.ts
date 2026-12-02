@@ -1,15 +1,19 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import {
-  constrainScale, fitContent, VIEW_PADDING, type ContentBounds, type ViewportSize,
+  COMPACT_WIDTH, constrainScale, fitContent, MAX_SCALE, VIEW_PADDING, type ContentBounds, type ViewportSize,
 } from './boardView';
 
 /** Масштаб — состояние просмотра. Размеры и координаты списков в хранилище всегда остаются исходными. */
-export function useBoardView(viewportRef: RefObject<HTMLDivElement | null>, content: ContentBounds) {
+export function useBoardView(viewportRef: RefObject<HTMLDivElement | null>, content: ContentBounds, selected: ContentBounds) {
   const [size, setSize] = useState<ViewportSize>({ width: 0, height: 0 });
   const [manualScale, setManualScale] = useState<number | null>(null);
+  const [fitMode, setFitMode] = useState<'auto' | 'selected' | 'all'>('auto');
   const previousWidth = useRef(0);
   const pendingScroll = useRef<{ left: number; top: number } | null>(null);
-  const scale = manualScale ?? fitContent(content, size);
+  const compact = size.width > 0 && size.width <= COMPACT_WIDTH;
+  const fittingSelected = fitMode === 'selected' || (fitMode === 'auto' && compact);
+  const target = fittingSelected ? selected : content;
+  const scale = manualScale ?? fitContent(target, size, fittingSelected ? MAX_SCALE : 1);
 
   useLayoutEffect(() => {
     const viewport = viewportRef.current;
@@ -20,7 +24,7 @@ export function useBoardView(viewportRef: RefObject<HTMLDivElement | null>, cont
       const widthChanged = Math.abs(previousWidth.current - outerWidth) > 1;
       previousWidth.current = outerWidth;
       // Смена устройства/ориентации вписывает всё заново. Полоса прокрутки не считается сменой экрана.
-      if (widthChanged) { pendingScroll.current = null; setManualScale(null); }
+      if (widthChanged) { pendingScroll.current = null; setManualScale(null); setFitMode('auto'); }
       // Открытие экранной клавиатуры не должно уменьшать полотно во время ввода.
       const editing = document.activeElement?.matches('input, textarea, [contenteditable="true"]');
       setSize((current) => {
@@ -43,9 +47,9 @@ export function useBoardView(viewportRef: RefObject<HTMLDivElement | null>, cont
       viewport.scrollTo({ ...pendingScroll.current, behavior: 'instant' });
       pendingScroll.current = null;
     } else if (manualScale === null) {
-      viewport.scrollTo({ left: content.left * scale, top: content.top * scale, behavior: 'instant' });
+      viewport.scrollTo({ left: target.left * scale, top: target.top * scale, behavior: 'instant' });
     }
-  }, [scale, manualScale, size.width, size.height, content.left, content.top, content.right, content.bottom, viewportRef]);
+  }, [scale, manualScale, fitMode, size.width, size.height, target.left, target.top, target.right, target.bottom, viewportRef]);
 
   function setScale(value: number) {
     const next = constrainScale(value);
@@ -63,14 +67,17 @@ export function useBoardView(viewportRef: RefObject<HTMLDivElement | null>, cont
     setManualScale(next);
   }
 
-  function fitAll() {
+  function fit(mode: 'selected' | 'all') {
     pendingScroll.current = null;
+    setFitMode(mode);
     setManualScale(null);
-    // Повторное нажатие возвращает все окна в кадр после ручной прокрутки даже в режиме auto.
-    if (manualScale === null) viewportRef.current?.scrollTo({ left: content.left * scale, top: content.top * scale, behavior: 'instant' });
+    const bounds = mode === 'selected' ? selected : content;
+    const next = fitContent(bounds, size, mode === 'selected' ? MAX_SCALE : 1);
+    // Повторное нажатие работает и после ручной прокрутки без изменения самого масштаба.
+    viewportRef.current?.scrollTo({ left: bounds.left * next, top: bounds.top * next, behavior: 'instant' });
   }
   // Перетаскивание и точное редактирование не должны вызывать автоматическое перецентрирование.
   function freeze() { setManualScale(scale); }
 
-  return { scale, size, automatic: manualScale === null, setScale, fitAll, freeze };
+  return { scale, size, compact, fittingSelected, automatic: manualScale === null, setScale, fitSelected: () => fit('selected'), fitAll: () => fit('all'), freeze };
 }

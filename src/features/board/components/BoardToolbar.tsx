@@ -20,6 +20,8 @@ const sizes = [
 /** Селекты позволяют найти перекрытое окно, а поля геометрии заменяют жесты при необходимости. */
 export function BoardToolbar({ lists, selected, onSelect, onCreate, onReveal, onBounds }: BoardToolbarProps) {
   const [showSettings, setShowSettings] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const toolsId = useId();
   const settingsId = useId();
   const preset = sizes.find((size) => size.width === selected?.width && size.height === selected?.height)?.value ?? 'custom';
 
@@ -34,8 +36,9 @@ export function BoardToolbar({ lists, selected, onSelect, onCreate, onReveal, on
               {lists.map((list) => <option value={list.id} key={list.id}>{list.title}</option>)}
             </select>
           </label>
+          <button className="button-secondary toolbar-tools-toggle" type="button" aria-label="Настройки списков" title="Настройки списков" aria-expanded={toolsOpen} aria-controls={toolsId} onClick={() => { setToolsOpen(!toolsOpen); if (toolsOpen) setShowSettings(false); }}><Icon name="settings" /></button>
         </div>
-        <div className="toolbar-layout">
+        <div className={`toolbar-layout${toolsOpen ? ' is-open' : ''}`} id={toolsId}>
           <label className="toolbar-field size-field"><span>Размер</span>
             <select aria-label="Размер списка" value={preset} disabled={!selected} onChange={(event) => {
               const size = sizes.find((item) => item.value === event.target.value);
