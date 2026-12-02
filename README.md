@@ -2,7 +2,7 @@
 
 Приложение для одного пользователя на React, TypeScript и Vite. Каждый список — отдельное окно: его можно назвать, переместить, растянуть и расположить поверх других. Задачи, геометрия окон и порядок слоёв хранятся в `localStorage`. Сервер и регистрация не нужны.
 
-[Открыть приложение](https://sh1nek0.github.io/todo-list/) · [GitHub](https://github.com/sh1nek0/todo-list) · [Копия в GitLab](https://gitlab.com/straiker.showr/todo-list)
+[Открыть приложение](https://straikershowr.github.io/todo-list/) · [GitHub](https://github.com/straikershowr/todo-list) · [Копия в GitLab](https://gitlab.com/straiker.showr/todo-list)
 
 ## Как пользоваться
 
