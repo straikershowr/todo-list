@@ -1,17 +1,18 @@
-import { expect, test, devices, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, devices, type BrowserContext } from '@playwright/test';
 
 const cloudUrl = process.env.VITE_SUPABASE_URL;
-// Запускается со сборкой, в которой настроено облако; весь сетевой транспорт изолирован ниже.
-test.skip(!cloudUrl, 'Для этого сценария соберите приложение с VITE_SUPABASE_URL и публичным ключом.');
+test.skip(!cloudUrl, 'Запускайте через npm run test:e2e: он собирает изолированное тестовое облако.');
 
-test('два независимых браузера получают прежние задачи через один аккаунт', async ({ browser, page }) => {
-  const user = { id: '11111111-1111-4111-8111-111111111111', email: 'owner@example.test', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-12-02T10:00:00Z' };
-  let cloud: { revision: number; board: unknown; user_id: string } | null = null;
-  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
-  const token = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: user.id, aud: user.aud, exp: Math.floor(Date.now() / 1000) + 3600 })}.test-signature`;
+test('два браузера автоматически обмениваются прежними задачами без входа и кнопок', async ({ browser, page }) => {
+  let cloud = { id: 'main', revision: 1, board: { version: 1, lists: [{
+    id: 'my-tasks', title: 'Мои задачи', x: 24, y: 24, width: 520, height: 560, zIndex: 1,
+    tasks: [] as { id: string; title: string; completed: boolean; createdAt: string }[],
+  }] } };
   const errors: string[] = [];
+  const authRequests: string[] = [];
 
   async function mockCloud(context: BrowserContext) {
+    // Проверяем резервную сверку после фокуса; настоящий Realtime проверяется отдельно на публикации.
     await context.routeWebSocket(/\/realtime\/v1\//, (socket) => socket.close());
     await context.route(`${new URL(cloudUrl!).origin}/**`, async (route) => {
       const request = route.request();
@@ -19,42 +20,36 @@ test('два независимых браузера получают прежн
       const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'content-type': 'application/json' };
       let body: unknown;
       if (request.method() === 'OPTIONS') body = {};
-      else if (path === '/auth/v1/token') body = { access_token: token, refresh_token: 'test-refresh-token', token_type: 'bearer', expires_in: 3600, user };
-      else if (path === '/auth/v1/user') body = user;
-      else if (path === '/auth/v1/logout') body = {};
-      else if (path === '/rest/v1/todo_boards') body = cloud ? [cloud] : [];
-      else if (path === '/rest/v1/rpc/save_todo_board') {
-        const { expected_revision, next_board } = request.postDataJSON() as { expected_revision: number | null; next_board: unknown };
-        if ((cloud?.revision ?? null) !== expected_revision) body = [];
-        else { cloud = { user_id: user.id, revision: (expected_revision ?? 0) + 1, board: next_board }; body = [cloud]; }
-      } else throw new Error(`Неожиданный облачный запрос: ${path}`);
+      else if (path === '/rest/v1/shared_todo_board') body = cloud;
+      else if (path === '/rest/v1/rpc/save_shared_todo_board') {
+        const { expected_revision, next_board } = request.postDataJSON() as { expected_revision: number; next_board: typeof cloud.board };
+        if (cloud.revision !== expected_revision) body = [];
+        else { cloud = { ...cloud, revision: cloud.revision + 1, board: next_board }; body = [cloud]; }
+      } else {
+        if (path.startsWith('/auth/')) authRequests.push(path);
+        throw new Error(`Неожиданный облачный запрос: ${path}`);
+      }
       await route.fulfill({ status: 200, headers, body: JSON.stringify(body) });
     });
-  }
-
-  async function signIn(target: Page) {
-    target.on('pageerror', (error) => errors.push(error.message));
-    await target.getByRole('button', { name: 'Синхронизация между устройствами' }).click();
-    await target.getByRole('textbox', { name: 'Email', exact: true }).fill(user.email);
-    await target.getByLabel('Пароль', { exact: true }).fill('test-password-123');
-    await target.getByRole('button', { name: 'Войти', exact: true }).click();
-    await expect(target.getByText('Синхронизировано', { exact: true })).toBeVisible();
+    context.on('page', (target) => target.on('pageerror', (error) => errors.push(error.message)));
   }
 
   await mockCloud(page.context());
+  page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript(() => {
     if (!localStorage.getItem('tofo.tasks.v1')) localStorage.setItem('tofo.tasks.v1', JSON.stringify({ version: 1, tasks: [
       { id: 'legacy', title: 'Задача со старого устройства', completed: false, createdAt: '2026-12-02T10:00:00Z' },
     ] }));
   });
   await page.goto('/');
-  await signIn(page);
+  await expect(page.getByText('Синхронизировано', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /войти|синхронизация/i })).toHaveCount(0);
   const phoneContext = await browser.newContext({ ...devices['Pixel 7'], baseURL: 'http://127.0.0.1:4173' });
   try {
     await mockCloud(phoneContext);
     const phone = await phoneContext.newPage();
     await phone.goto('/');
-    await signIn(phone);
     await expect(phone.getByRole('checkbox', { name: 'Задача со старого устройства' })).not.toBeChecked();
     await expect(phone.locator('.list-window')).toHaveCount(1);
     await phone.getByRole('checkbox', { name: 'Задача со старого устройства' }).check();
@@ -64,12 +59,16 @@ test('два независимых браузера получают прежн
     await page.evaluate(() => dispatchEvent(new Event('focus')));
     await expect(page.getByRole('checkbox', { name: 'Задача со старого устройства' })).toBeChecked();
     await expect(page.getByRole('checkbox', { name: 'Добавлено с телефона' })).toBeVisible();
+    await page.getByRole('button', { name: 'Удалить задачу «Задача со старого устройства»' }).click();
+    await expect(page.getByText('Синхронизировано', { exact: true })).toBeVisible();
+    await phone.evaluate(() => dispatchEvent(new Event('focus')));
+    await expect(phone.getByRole('checkbox', { name: 'Задача со старого устройства' })).toHaveCount(0);
     await page.reload();
+    await expect(page.getByText('Синхронизировано', { exact: true })).toBeVisible();
     await expect(page.getByRole('checkbox', { name: 'Добавлено с телефона' })).toBeVisible();
-    await phone.getByRole('button', { name: 'Мой аккаунт синхронизации' }).click();
-    await phone.getByRole('button', { name: 'Выйти на этом устройстве' }).click();
-    await expect(phone.getByRole('checkbox')).toHaveCount(0);
+    await expect(page.getByRole('checkbox', { name: 'Задача со старого устройства' })).toHaveCount(0);
     expect(await page.evaluate(() => localStorage.getItem('tofo.tasks.v1'))).toContain('legacy');
+    expect(authRequests).toEqual([]);
     expect(errors).toEqual([]);
   } finally { await phoneContext.close(); }
 });

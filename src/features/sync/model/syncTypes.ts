@@ -8,7 +8,7 @@ export interface SyncCache {
 }
 export type SyncStatus = 'loading' | 'syncing' | 'saved' | 'error';
 
-/** Облачный адаптер отделён от алгоритма, чтобы проверять два устройства без настоящего аккаунта. */
+/** Облачный адаптер отделён от алгоритма, чтобы проверять два устройства без настоящей сети. */
 export interface BoardTransport {
   read(): Promise<CloudSnapshot | null>;
   write(expectedRevision: number | null, lists: BoardList[]): Promise<CloudSnapshot | null>;

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { initialBounds, type BoardList } from '../../board/model/board';
 import { BOARD_STORAGE_KEY, saveBoard } from '../../board/lib/boardStorage';
-import { loadSyncCache, saveSyncCache } from '../lib/syncStorage';
+import { loadSharedCache, saveSharedCache, SHARED_CACHE_KEY } from '../lib/syncStorage';
 import { importBoard, mergeBoards } from '../model/mergeBoards';
 import { BoardSynchronizer } from '../model/BoardSynchronizer';
 import type { BoardTransport, CloudSnapshot, SyncCache } from '../model/syncTypes';
@@ -126,7 +126,7 @@ describe('Очередь синхронизации', () => {
     a.sync.stop();
   });
 
-  it('после выхода не применяет старый сетевой ответ и не отправляет новую запись', async () => {
+  it('после размонтирования не применяет старый сетевой ответ и не отправляет новую запись', async () => {
     const server = { value: { lists: [list()], revision: 1 } };
     const a = device(server, { lists: [list([])], base: null, importLocal: false });
     let release!: (value: CloudSnapshot) => void;
@@ -138,23 +138,36 @@ describe('Очередь синхронизации', () => {
   });
 });
 
-describe('Локальные копии аккаунтов', () => {
+describe('Локальная копия общего полотна', () => {
   it('переносит прежний формат задач, сохраняя исходные ключи', () => {
     localStorage.setItem('tofo.tasks.v1', JSON.stringify({ version: 1, tasks: [task('legacy')] }));
-    const cache = loadSyncCache('account-a');
+    const cache = loadSharedCache();
     expect(cache.importLocal).toBe(true);
-    saveSyncCache('account-a', cache);
-    expect(loadSyncCache('account-a').lists[0]!.tasks).toEqual([task('legacy')]);
+    saveSharedCache(cache);
+    expect(loadSharedCache().lists[0]!.tasks).toEqual([task('legacy')]);
     expect(localStorage.getItem('tofo.tasks.v1')).not.toBeNull();
     expect(localStorage.getItem(BOARD_STORAGE_KEY)).toBeNull();
   });
 
-  it('изолирует аккаунты и не записывает облачные задачи в гостевое хранилище', () => {
+  it('использует общую копию, не возвращая удалённые задачи из прежнего архива', () => {
     saveBoard([list([task('guest')])]);
     const guest = localStorage.getItem(BOARD_STORAGE_KEY);
-    saveSyncCache('account-a', { lists: [list([task('private-a')])], base: null, importLocal: false });
-    expect(loadSyncCache('account-a').lists[0]!.tasks).toEqual([task('private-a')]);
-    expect(loadSyncCache('account-b').lists[0]!.tasks).toEqual([task('guest')]);
+    saveSharedCache({ lists: [list([])], base: { revision: 3, lists: [list([])] }, importLocal: false });
+    expect(loadSharedCache().lists[0]!.tasks).toEqual([]);
+    expect(loadSharedCache().importLocal).toBe(false);
     expect(localStorage.getItem(BOARD_STORAGE_KEY)).toBe(guest);
+  });
+
+  it('автоматически переносит копию прежнего аккаунта и сохраняет исходные данные', () => {
+    saveBoard([list([task('deleted-in-account')])]);
+    const previous = JSON.stringify({ version: 1, lists: [list([task('account')])], base: null, importLocal: false });
+    localStorage.setItem('tofo.cloud.previous-owner.v1', previous);
+    const cache = loadSharedCache();
+    expect(cache.lists[0]!.tasks).toEqual([task('account')]);
+    expect(cache.importLocal).toBe(true);
+    expect(cache.base).toBeNull();
+    saveSharedCache(cache);
+    expect(localStorage.getItem('tofo.cloud.previous-owner.v1')).toBe(previous);
+    expect(localStorage.getItem(SHARED_CACHE_KEY)).not.toBeNull();
   });
 });

@@ -4,13 +4,14 @@ import { loadBoard, saveBoard } from '../lib/boardStorage';
 import { loadActiveList, saveActiveList } from '../lib/boardSelection';
 import { constrainBounds, MAX_LIST_TITLE, type BoardList, type Bounds } from './board';
 import { boardReducer, type BoardAction } from './boardReducer';
-import { loadSyncCache } from '../../sync/lib/syncStorage';
+import { loadSharedCache } from '../../sync/lib/syncStorage';
+import { getCloudClient } from '../../sync/lib/cloudClient';
 import { useBoardSync } from '../../sync/model/useBoardSync';
-import type { CloudUser } from '../../sync/model/useCloudAuth';
 
 /** Единственный источник данных всех окон; выбранный список сохраняется как отдельное предпочтение. */
-export function useBoard(user: CloudUser | null = null) {
-  const [initial] = useState(() => user ? loadSyncCache(user.id) : { ...loadBoard(), base: null, importLocal: false });
+export function useBoard() {
+  const cloudEnabled = Boolean(getCloudClient());
+  const [initial] = useState(() => cloudEnabled ? loadSharedCache() : { ...loadBoard(), base: null, importLocal: false });
   const [lists, setLists] = useState(initial.lists);
   const currentLists = useRef(lists);
   const [storageError, setStorageError] = useState(initial.error);
@@ -21,14 +22,14 @@ export function useBoard(user: CloudUser | null = null) {
     currentLists.current = next;
     setLists(next);
   }, []);
-  const sync = useBoardSync(user, initial, replaceLists, setStorageError);
+  const sync = useBoardSync(initial, replaceLists, setStorageError);
 
   function dispatch(action: BoardAction) {
     const next = boardReducer(currentLists.current, action);
     if (next === currentLists.current) return;
     // Ref обновляется вместе с командой: сетевой ответ видит и ещё не отрисованные правки React.
     replaceLists(next);
-    if (user) sync.change(next);
+    if (cloudEnabled) sync.change(next);
   }
 
   useEffect(() => {
@@ -43,7 +44,7 @@ export function useBoard(user: CloudUser | null = null) {
 
   useEffect(() => {
     // Включая StrictMode: открытие не перезаписывает повреждённые или ещё не перенесённые данные.
-    if (user || lastSaved.current === lists) return;
+    if (cloudEnabled || lastSaved.current === lists) return;
     try {
       saveBoard(lists);
       lastSaved.current = lists;
@@ -51,7 +52,7 @@ export function useBoard(user: CloudUser | null = null) {
     } catch {
       setStorageError('Не удалось сохранить задачи и расположение списков. Они доступны в этой вкладке, но могут пропасть после обновления страницы.');
     }
-  }, [lists, user]);
+  }, [lists, cloudEnabled]);
 
   function selectList(id: string) {
     if (!lists.some((list) => list.id === id)) return;
@@ -102,5 +103,5 @@ export function useBoard(user: CloudUser | null = null) {
     dispatch({ type: 'task-changed', id, action: { type: 'removed', id: taskId } });
   }
 
-  return { lists, activeId, storageError, sync, selectList, addList, removeList, renameList, updateBounds, addTask, toggleTask, removeTask };
+  return { lists, activeId, storageError, sync, cloudEnabled, selectList, addList, removeList, renameList, updateBounds, addTask, toggleTask, removeTask };
 }

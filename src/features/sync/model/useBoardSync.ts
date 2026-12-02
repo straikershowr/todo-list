@@ -2,25 +2,23 @@ import { useEffect, useRef, useState } from 'react';
 import type { BoardList } from '../../board/model/board';
 import { getCloudClient } from '../lib/cloudClient';
 import { createBoardTransport } from '../lib/boardTransport';
-import { saveSyncCache } from '../lib/syncStorage';
+import { saveSharedCache } from '../lib/syncStorage';
 import { BoardSynchronizer } from './BoardSynchronizer';
-import type { CloudUser } from './useCloudAuth';
 import type { SyncCache, SyncStatus } from './syncTypes';
 
-/** React-обвязка создаёт очередь на сеанс и снимает все подписки при выходе, в том числе в StrictMode. */
-export function useBoardSync(user: CloudUser | null, initial: SyncCache, replace: (lists: BoardList[]) => void, storageError: (message: string | null) => void) {
+/** Общее полотно подключается при монтировании. Очередь и подписки корректно очищаются в StrictMode. */
+export function useBoardSync(initial: SyncCache, replace: (lists: BoardList[]) => void, storageError: (message: string | null) => void) {
   const [status, setStatus] = useState<SyncStatus>('loading');
   const engine = useRef<BoardSynchronizer | null>(null);
   const cache = useRef(initial);
-  const userId = user?.id;
 
   useEffect(() => {
     const client = getCloudClient();
-    if (!client || !userId) return;
-    const transport = createBoardTransport(client, userId);
+    if (!client) return;
+    const transport = createBoardTransport(client);
     const sync = new BoardSynchronizer(transport, cache.current, {
       replace, status: setStatus, storageError,
-      persist(value) { cache.current = value; saveSyncCache(userId, value); },
+      persist(value) { cache.current = value; saveSharedCache(value); },
     });
     engine.current = sync;
     const refresh = () => { if (document.visibilityState !== 'hidden' && navigator.onLine) void sync.sync(); };
@@ -37,11 +35,10 @@ export function useBoardSync(user: CloudUser | null, initial: SyncCache, replace
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [userId, replace, storageError]);
+  }, [replace, storageError]);
 
   return {
     status,
     change(lists: BoardList[]) { engine.current?.change(lists); },
-    retry() { void engine.current?.sync(); },
   };
 }
