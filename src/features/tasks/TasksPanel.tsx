@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { TaskComposer } from './components/TaskComposer';
 import { TaskFilters } from './components/TaskFilters';
 import { TaskList } from './components/TaskList';
@@ -12,8 +12,8 @@ interface TasksPanelProps {
   onRemove: (id: string) => void;
 }
 
-/** Один список не знает о соседних окнах; фильтр и черновик независимы для каждого экземпляра. */
-export function TasksPanel({ tasks, onAdd, onToggle, onRemove }: TasksPanelProps) {
+/** Фильтр и черновик независимы. Предпросмотр перемещения окна не перерисовывает все его задачи. */
+export const TasksPanel = memo(function TasksPanel({ tasks, onAdd, onToggle, onRemove }: TasksPanelProps) {
   const [filter, setFilter] = useState<TaskFilter>('all');
   const completed = tasks.filter((task) => task.completed).length;
   const counts = { all: tasks.length, active: tasks.length - completed, completed };
@@ -38,4 +38,4 @@ export function TasksPanel({ tasks, onAdd, onToggle, onRemove }: TasksPanelProps
       <span className="sr-only" role="status" aria-live="polite">Всего задач: {tasks.length}. Выполнено: {completed}.</span>
     </div>
   );
-}
+});

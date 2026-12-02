@@ -49,14 +49,17 @@ export class BoardSynchronizer {
   }
 
   private async run() {
-    this.callbacks.status('syncing');
     try {
       let conflicts = 0;
       while (!this.stopped && this.requested) {
         this.requested = false;
+        // Текущая сверка уже забирает накопленные правки: отдельный debounce-запрос не нужен.
+        if (this.timer) { clearTimeout(this.timer); this.timer = null; }
         const remote = await this.transport.read();
         if (this.stopped) return;
-        if (remote) {
+        // Неизменившийся ответ не требует слияния и записи localStorage.
+        // Содержимое тоже проверяем: ручная правка базы могла обойти RPC с увеличением ревизии.
+        if (remote && (remote.revision !== this.cache.base?.revision || !sameBoard(remote.lists, this.cache.base.lists))) {
           const lists = this.cache.base
             ? mergeBoards(this.cache.base.lists, this.cache.lists, remote.lists)
             : this.cache.importLocal ? importBoard(this.cache.lists, remote.lists) : remote.lists;
@@ -66,6 +69,7 @@ export class BoardSynchronizer {
           if (changed) this.callbacks.replace(lists);
         }
         if (!remote || !sameBoard(this.cache.lists, remote.lists)) {
+          this.callbacks.status('syncing');
           const sent = this.cache.lists;
           const saved = await this.transport.write(remote?.revision ?? null, sent);
           if (this.stopped) return;

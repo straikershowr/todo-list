@@ -1,8 +1,21 @@
 import type { BoardList } from '../../board/model/board';
 import type { Task } from '../../tasks/model/task';
 
-const same = (left: unknown, right: unknown) => JSON.stringify(left) === JSON.stringify(right);
-export const sameBoard = (left: BoardList[], right: BoardList[]) => same(left, right);
+const listFields = ['id', 'title', 'x', 'y', 'width', 'height', 'zIndex'] as const;
+const taskFields = ['id', 'title', 'completed', 'createdAt'] as const;
+
+function sameFields<T>(left: T, right: T, fields: readonly (keyof T)[]) {
+  return left === right || fields.every((key) => left[key] === right[key]);
+}
+
+function sameItems<T>(left: T[], right: T[], equal: (a: T, b: T) => boolean) {
+  return left === right || (left.length === right.length && left.every((item, index) => equal(item, right[index]!)));
+}
+
+const sameTask = (left: Task, right: Task) => sameFields(left, right, taskFields);
+const sameList = (left: BoardList, right: BoardList) => sameFields(left, right, listFields) && sameItems(left.tasks, right.tasks, sameTask);
+// JSONB меняет порядок ключей объектов. Сравниваем значения без создания строк размером со всё полотно.
+export const sameBoard = (left: BoardList[], right: BoardList[]) => sameItems(left, right, sameList);
 
 function mergeItems<T extends { id: string }>(base: T[], local: T[], remote: T[], merge: (base: T | undefined, local: T, remote: T) => T): T[] {
   const original = new Map(base.map((item) => [item.id, item]));
@@ -17,14 +30,14 @@ function mergeItems<T extends { id: string }>(base: T[], local: T[], remote: T[]
     if (left && right) result.push(merge(before, left, right));
     else if (left || right) result.push((left ?? right)!);
   }
-  return result;
+  return sameItems(result, local, (a, b) => a === b) ? local : result;
 }
 
-function mergeFields<T extends object>(base: T | undefined, local: T, remote: T): T {
+function mergeFields<T extends object>(base: T | undefined, local: T, remote: T, fields: readonly (keyof T)[]): T {
   const result = { ...remote };
-  for (const key of Object.keys(local) as (keyof T)[]) {
+  for (const key of fields) {
     // Независимые поля объединяются; при одновременной правке одного поля применяется текущая локальная правка.
-    if (base && !same(local[key], base[key])) result[key] = local[key];
+    if (base && local[key] !== base[key]) result[key] = local[key];
   }
   return result;
 }
@@ -37,10 +50,17 @@ function uniqueLayers(lists: BoardList[]) {
 
 /** Трёхстороннее слияние: база — последняя подтверждённая облаком версия этого устройства. */
 export function mergeBoards(base: BoardList[], local: BoardList[], remote: BoardList[]): BoardList[] {
-  return uniqueLayers(mergeItems(base, local, remote, (before, left, right) => ({
-    ...mergeFields(before, left, right),
-    tasks: mergeItems<Task>(before?.tasks ?? [], left.tasks, right.tasks, mergeFields),
-  })));
+  return uniqueLayers(mergeItems(base, local, remote, (before, left, right) => {
+    const merged = {
+      ...mergeFields(before, left, right, listFields),
+      tasks: mergeItems<Task>(before?.tasks ?? [], left.tasks, right.tasks, (original, ours, theirs) => {
+        const task = mergeFields(original, ours, theirs, taskFields);
+        return sameTask(task, ours) ? ours : task;
+      }),
+    };
+    // Неизменившиеся окна сохраняют ссылки на свои данные и задачи.
+    return sameList(merged, left) ? left : merged;
+  }));
 }
 
 /** Первый перенос добавляет отсутствующие записи, сохраняя актуальные облачные поля и статусы. */

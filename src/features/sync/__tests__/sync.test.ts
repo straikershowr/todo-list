@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { initialBounds, type BoardList } from '../../board/model/board';
 import { BOARD_STORAGE_KEY, saveBoard } from '../../board/lib/boardStorage';
 import { loadSharedCache, saveSharedCache, SHARED_CACHE_KEY } from '../lib/syncStorage';
-import { importBoard, mergeBoards } from '../model/mergeBoards';
+import { importBoard, mergeBoards, sameBoard } from '../model/mergeBoards';
 import { BoardSynchronizer } from '../model/BoardSynchronizer';
 import type { BoardTransport, CloudSnapshot, SyncCache } from '../model/syncTypes';
 
@@ -14,6 +14,7 @@ function device(server: { value: CloudSnapshot | null }, initial: SyncCache) {
   let visible = initial.lists;
   let persisted: SyncCache = initial;
   const status = vi.fn();
+  const persist = vi.fn((cache: SyncCache) => { persisted = copy(cache); });
   const transport: BoardTransport = {
     read: vi.fn(async () => copy(server.value)),
     write: vi.fn(async (revision, lists) => {
@@ -25,13 +26,20 @@ function device(server: { value: CloudSnapshot | null }, initial: SyncCache) {
   };
   const sync = new BoardSynchronizer(transport, initial, {
     replace(lists) { visible = lists; },
-    persist(cache) { persisted = copy(cache); },
+    persist,
     status, storageError: vi.fn(),
   });
-  return { sync, transport, status, visible: () => visible, cache: () => persisted };
+  return { sync, transport, status, persist, visible: () => visible, cache: () => persisted };
 }
 
 describe('Объединение устройств', () => {
+  it('сравнивает данные независимо от порядка ключей JSON, который меняется в PostgreSQL', () => {
+    const original = [list()];
+    const reordered = JSON.parse(JSON.stringify(original, Object.keys(list()).concat(Object.keys(task('old'))).sort())) as BoardList[];
+    expect(sameBoard(original, reordered)).toBe(true);
+    expect(sameBoard(original, [list([task('old', true)])])).toBe(false);
+  });
+
   it('первый перенос объединяет задачи с одинаковым списком без дублей и сохраняет облачный статус', () => {
     const local = [list([task('old'), task('local')])];
     const remote = [{ ...list([task('old', true), task('remote')]), title: 'Облачное имя' }];
@@ -67,6 +75,42 @@ describe('Объединение устройств', () => {
 });
 
 describe('Очередь синхронизации', () => {
+  it('обрабатывает ручную правку облака, даже если его ревизию не увеличили', async () => {
+    const base = { lists: [list()], revision: 1 };
+    const server = { value: { lists: [list([task('old', true)])], revision: 1 } };
+    const a = device(server, { lists: base.lists, base, importLocal: false });
+    await a.sync.sync();
+    expect(a.visible()[0]!.tasks[0]!.completed).toBe(true);
+    expect(a.transport.write).not.toHaveBeenCalled();
+    a.sync.stop();
+  });
+
+  it('не делает лишнее чтение по таймеру после досрочной отправки накопленных правок', async () => {
+    vi.useFakeTimers();
+    const base = { lists: [list()], revision: 1 };
+    const a = device({ value: copy(base) }, { lists: base.lists, base, importLocal: false });
+    try {
+      a.sync.change([list([task('old'), task('new')])]);
+      await a.sync.sync();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(a.transport.read).toHaveBeenCalledOnce();
+      expect(a.transport.write).toHaveBeenCalledOnce();
+    } finally { a.sync.stop(); vi.useRealTimers(); }
+  });
+
+  it('при сверке неизменившейся ревизии не пишет в хранилище и не меняет видимые данные', async () => {
+    const base = { lists: [list()], revision: 1 };
+    const initial = { lists: base.lists, base, importLocal: false };
+    const a = device({ value: copy(base) }, initial);
+    await a.sync.sync();
+    await a.sync.sync();
+    expect(a.persist).not.toHaveBeenCalled();
+    expect(a.transport.write).not.toHaveBeenCalled();
+    expect(a.visible()).toBe(initial.lists);
+    expect(a.status).not.toHaveBeenCalledWith('syncing');
+    a.sync.stop();
+  });
+
   it('загружает старые локальные задачи и показывает их новому устройству без лишнего пустого списка', async () => {
     const server = { value: null as CloudSnapshot | null };
     const old = device(server, { lists: [list()], base: null, importLocal: true });

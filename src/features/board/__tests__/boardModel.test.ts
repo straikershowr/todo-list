@@ -2,12 +2,25 @@ import { describe, expect, it } from 'vitest';
 import { TASKS_STORAGE_KEY } from '../../tasks/lib/taskStorage';
 import { BOARD_STORAGE_KEY, loadBoard, saveBoard } from '../lib/boardStorage';
 import type { BoardList } from '../model/board';
-import { boardReducer } from '../model/boardReducer';
+import { boardReducer, type BoardAction } from '../model/boardReducer';
 
 const task = { id: 'old-task', title: 'Существующая задача', completed: true, createdAt: '2026-12-02T10:00:00.000Z' };
 const list: BoardList = { id: 'one', title: 'Первый', x: 24, y: 24, width: 420, height: 520, zIndex: 1, tasks: [task] };
 
 describe('Модель и хранение полотна', () => {
+  it('не запускает обновление состояния для команд без изменения данных', () => {
+    const lists = [list];
+    const actions: BoardAction[] = [
+      { type: 'list-renamed', id: list.id, title: list.title },
+      { type: 'bounds-changed', id: list.id, bounds: list },
+      { type: 'list-removed', id: 'missing' },
+      { type: 'task-changed', id: list.id, action: { type: 'removed', id: 'missing' } },
+      { type: 'task-changed', id: list.id, action: { type: 'toggled', id: 'missing' } },
+      { type: 'list-renamed', id: 'missing', title: 'Не существует' },
+    ];
+    for (const action of actions) expect(boardReducer(lists, action)).toBe(lists);
+  });
+
   it('переносит прежние задачи в первое окно, не меняя исходную запись', () => {
     const raw = JSON.stringify({ version: 1, tasks: [task] });
     window.localStorage.setItem(TASKS_STORAGE_KEY, raw);

@@ -18,7 +18,6 @@ function parseCache(raw: string): SyncCache {
 
 /** Первый запуск переносит прежние задачи; исходные локальные ключи остаются резервной копией. */
 export function loadSharedCache(): SyncCache & { error: string | null } {
-  const local = loadBoard();
   try {
     const raw = localStorage.getItem(SHARED_CACHE_KEY);
     if (raw !== null) return { ...parseCache(raw), error: null };
@@ -32,12 +31,14 @@ export function loadSharedCache(): SyncCache & { error: string | null } {
         return { lists: previous.lists, base: null, importLocal: true, error: null };
       } catch { /* Повреждённая старая копия не мешает прочитать остальные данные. */ }
     }
+    const local = loadBoard();
     return {
       lists: local.lists, base: null,
       importLocal: !local.error && (localStorage.getItem(BOARD_STORAGE_KEY) !== null || local.lists.some((list) => list.tasks.length > 0)),
       error: local.error,
     };
   } catch {
+    const local = loadBoard();
     return { lists: local.lists, base: null, importLocal: false, error: 'Не удалось прочитать локальную копию. Задачи будут запрошены из облака.' };
   }
 }

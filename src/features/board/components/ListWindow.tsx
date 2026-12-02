@@ -44,7 +44,6 @@ export function ListWindow({ list, active, layer, scale, onInteract, onSelect, o
           type="button"
           aria-label={`Переместить список «${list.title}»`}
           title="Перетащите список. Стрелки — шаг 10 px, Shift + стрелки — 1 px."
-          aria-describedby="board-keyboard-hint"
           onPointerDown={(event) => gesture.start(event, 'move')}
           onKeyDown={(event) => gesture.keyDown(event, 'move')}
           {...gestureProps}
@@ -75,7 +74,6 @@ export function ListWindow({ list, active, layer, scale, onInteract, onSelect, o
           type="button"
           aria-label={`Изменить размер списка «${list.title}»`}
           title="Потяните за угол. Стрелки — шаг 10 px, Shift + стрелки — 1 px."
-          aria-describedby="board-keyboard-hint"
           onPointerDown={(event) => gesture.start(event, 'resize')}
           onKeyDown={(event) => gesture.keyDown(event, 'resize')}
           {...gestureProps}
