@@ -6,6 +6,8 @@ import { useWindowGesture } from '../model/useWindowGesture';
 interface ListWindowProps {
   list: BoardList;
   active: boolean;
+  scale: number;
+  onInteract: () => void;
   onSelect: () => void;
   onBounds: (bounds: Bounds) => void;
   onRename: (title: string) => void;
@@ -16,8 +18,8 @@ interface ListWindowProps {
 }
 
 /** Независимое окно списка: геометрия и задачи приходят из модели, жест остаётся локальным. */
-export function ListWindow({ list, active, onSelect, onBounds, onRename, onRemove, onAddTask, onToggleTask, onRemoveTask }: ListWindowProps) {
-  const gesture = useWindowGesture(list, onBounds);
+export function ListWindow({ list, active, scale, onInteract, onSelect, onBounds, onRename, onRemove, onAddTask, onToggleTask, onRemoveTask }: ListWindowProps) {
+  const gesture = useWindowGesture(list, onBounds, scale, onInteract);
   const bounds = gesture.preview ?? list;
   const gestureProps = {
     onPointerMove: gesture.move,

@@ -9,26 +9,29 @@ interface Gesture {
   start: Bounds;
   latest: Bounds;
   mode: Mode;
+  scale: number;
 }
 
 /** Во время жеста меняется только локальный предпросмотр. В модель и localStorage пишем по завершении. */
-export function useWindowGesture(bounds: Bounds, onCommit: (bounds: Bounds) => void) {
+export function useWindowGesture(bounds: Bounds, onCommit: (bounds: Bounds) => void, scale: number, onStart: () => void) {
   const [preview, setPreview] = useState<Bounds | null>(null);
   const gesture = useRef<Gesture | null>(null);
 
   function start(event: PointerEvent<HTMLButtonElement>, mode: Mode) {
     if (event.button !== 0 || !event.isPrimary) return;
     event.preventDefault();
+    onStart();
     event.currentTarget.focus({ preventScroll: true });
     event.currentTarget.setPointerCapture(event.pointerId);
-    gesture.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, start: bounds, latest: bounds, mode };
+    gesture.current = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, start: bounds, latest: bounds, mode, scale };
   }
 
   function move(event: PointerEvent<HTMLButtonElement>) {
     const current = gesture.current;
     if (!current || current.pointerId !== event.pointerId) return;
-    const dx = event.clientX - current.x;
-    const dy = event.clientY - current.y;
+    // Указатель измеряется в экранных пикселях, а модель — в неизменных координатах полотна.
+    const dx = (event.clientX - current.x) / current.scale;
+    const dy = (event.clientY - current.y) / current.scale;
     current.latest = constrainBounds(current.mode === 'move'
       ? { ...current.start, x: current.start.x + dx, y: current.start.y + dy }
       : { ...current.start, width: current.start.width + dx, height: current.start.height + dy });

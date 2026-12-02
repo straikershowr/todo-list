@@ -33,8 +33,10 @@ test('перенос старых задач, перемещение и раст
   });
   await page.goto('/');
   await expect(page.getByRole('checkbox', { name: 'Прежняя задача' })).toBeChecked();
+  await page.evaluate(() => document.fonts.ready);
   const window = page.locator('[data-list-id="my-tasks"]');
   const initial = await window.evaluate((element) => ({ x: parseInt(element.style.left), y: parseInt(element.style.top), width: parseInt(element.style.width), height: parseInt(element.style.height) }));
+  const scale = Number(await page.locator('.board-canvas').getAttribute('data-scale'));
   const touch = testInfo.project.name === 'mobile';
   const dx = touch ? 12 : 90;
   const dy = touch ? 12 : 45;
@@ -42,16 +44,16 @@ test('перенос старых задач, перемещение и раст
   await gesture(page, '.window-drag', dx, dy, touch, async () => {
     expect(await page.evaluate(() => localStorage.getItem('tofo.board.v1'))).toBeNull();
   });
-  await expect(window).toHaveCSS('left', `${initial.x + dx}px`);
-  await expect(window).toHaveCSS('top', `${initial.y + dy}px`);
+  await expect(window).toHaveCSS('left', `${Math.round(initial.x + dx / scale)}px`);
+  await expect(window).toHaveCSS('top', `${Math.round(initial.y + dy / scale)}px`);
   await gesture(page, '.window-resize', 12, 12, touch);
-  await expect(window).toHaveCSS('width', `${initial.width + 12}px`);
-  await expect(window).toHaveCSS('height', `${initial.height + 12}px`);
+  await expect(window).toHaveCSS('width', `${Math.round(initial.width + 12 / scale)}px`);
+  await expect(window).toHaveCSS('height', `${Math.round(initial.height + 12 / scale)}px`);
   await page.reload();
-  await expect(window).toHaveCSS('left', `${initial.x + dx}px`);
-  await expect(window).toHaveCSS('top', `${initial.y + dy}px`);
-  await expect(window).toHaveCSS('width', `${initial.width + 12}px`);
-  await expect(window).toHaveCSS('height', `${initial.height + 12}px`);
+  await expect(window).toHaveCSS('left', `${Math.round(initial.x + dx / scale)}px`);
+  await expect(window).toHaveCSS('top', `${Math.round(initial.y + dy / scale)}px`);
+  await expect(window).toHaveCSS('width', `${Math.round(initial.width + 12 / scale)}px`);
+  await expect(window).toHaveCSS('height', `${Math.round(initial.height + 12 / scale)}px`);
   await expect(page.getByRole('checkbox', { name: 'Прежняя задача' })).toBeChecked();
 });
 

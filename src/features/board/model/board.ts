@@ -33,5 +33,5 @@ export function constrainBounds(bounds: Bounds): Bounds {
 }
 
 export function initialBounds(): Bounds {
-  return { x: 24, y: 24, width: clamp(window.innerWidth - 48, MIN_WIDTH, 520), height: 560 };
+  return { x: 24, y: 24, width: 520, height: 560 };
 }

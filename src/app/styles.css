@@ -113,7 +113,7 @@ h1 { margin: 0 0 5px; font-size: 1.65rem; line-height: 1.2; letter-spacing: -.8p
 .guide-content p { margin: 10px 0 0; }
 
 /* Панель управления остаётся доступной, даже когда окна находятся далеко или перекрыты. */
-.board-workspace { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.board-workspace { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .board-controls { border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); background: var(--surface); }
 .board-toolbar { display: flex; align-items: center; gap: 12px; padding: 12px 32px; flex-wrap: wrap; }
 .toolbar-start, .toolbar-layout { display: flex; align-items: center; gap: 12px; }
@@ -139,9 +139,17 @@ select { appearance: none; background: var(--surface-subtle); color: var(--text)
 .board-error p { margin: 0; font-size: .875rem; line-height: 1.5; }
 
 /* Большое белое полотно прокручивается внутри страницы; координаты окон не зависят от viewport. */
-.board-viewport { position: relative; flex: 1; min-height: 220px; overflow: auto; overscroll-behavior: contain; background: var(--canvas); isolation: isolate; }
-.board-canvas { position: relative; min-width: 100%; min-height: 100%; background-image: radial-gradient(var(--line) 1px, transparent 1px); background-size: 24px 24px; }
-.board-canvas:empty { display: none; }
+.board-viewport { position: relative; flex: 1; min-height: 220px; overflow: auto; scrollbar-gutter: stable; overscroll-behavior: contain; background: var(--canvas); isolation: isolate; }
+/* Stage задаёт реальные границы прокрутки, transform масштабирует весь список вместе с текстом. */
+.board-stage { position: relative; min-width: 100%; min-height: 100%; overflow: clip; background-image: radial-gradient(var(--line) 1px, transparent 1px); }
+.board-canvas { position: absolute; top: 0; left: 0; transform-origin: top left; }
+.board-zoom { position: absolute; right: 16px; bottom: 45px; z-index: 2; display: flex; align-items: center; gap: 3px; padding: 4px; background: var(--surface); border: 1px solid var(--border); border-radius: 11px; box-shadow: 0 3px 16px #151b351a; }
+.board-zoom .button-icon { width: 36px; height: 36px; }
+.board-zoom .button-icon:hover:not(:disabled) { color: var(--accent); background: var(--accent-soft); }
+.board-zoom select { width: 80px; height: 36px; border: 0; font-size: 1rem; padding-left: 7px; background-color: var(--surface); }
+.zoom-fit { display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 10px; border: 0; border-left: 1px solid var(--border); border-radius: 6px; color: var(--muted); background: var(--surface); font-size: .875rem; }
+.zoom-fit svg { width: 17px; height: 17px; }
+.zoom-fit:hover:not(:disabled), .zoom-fit[aria-pressed='true'] { color: var(--accent); background: var(--accent-soft); }
 .board-bottom-bar { display: flex; justify-content: space-between; gap: 20px; padding: 8px 24px; border-top: 1px solid var(--border); color: var(--subtle); background: var(--surface); font-size: .75rem; }
 .board-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 30px; pointer-events: none; }
 .board-empty > svg { width: 40px; height: 40px; color: var(--accent); }
@@ -285,6 +293,15 @@ select { appearance: none; background: var(--surface-subtle); color: var(--text)
   .settings-caption { width: 100%; }
   .geometry-field { width: calc(50% - 5px); justify-content: space-between; font-size: .8125rem; }
   .geometry-field input { width: 78px; }
+}
+/* Горизонтальный телефон оставляет место самому полотну, а не растягивает страницу по высоте. */
+@media (max-height: 600px) {
+  .app-shell { min-height: 0; }
+  .site-header { min-height: 52px; }
+  .page-heading { padding-top: 8px; padding-bottom: 8px; }
+  .page-heading p { display: none; }
+  .board-toolbar { padding-top: 6px; padding-bottom: 6px; }
+  .board-viewport { min-height: 100px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }

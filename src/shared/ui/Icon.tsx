@@ -3,6 +3,8 @@ import type { SVGProps } from 'react';
 const paths = {
   check: 'm5 12 4 4L19 6',
   plus: 'M12 5v14M5 12h14',
+  minus: 'M5 12h14',
+  fit: 'M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5',
   close: 'm6 6 12 12M6 18 18 6',
   grip: 'M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01',
   resize: 'M20 8 8 20M20 14l-6 6M20 20h.01',
