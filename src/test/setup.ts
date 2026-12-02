@@ -1,6 +1,10 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
-import { afterEach, beforeEach } from 'vitest';
+import { afterEach, beforeEach, vi } from 'vitest';
+
+// Модульные тесты не обращаются к настоящему облаку даже при настроенном .env.local/CI.
+vi.stubEnv('VITE_SUPABASE_URL', '');
+vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', '');
 
 // В jsdom нет геометрии и прокрутки; настоящие жесты и viewport проверяются Playwright.
 HTMLElement.prototype.scrollTo = () => {};

@@ -7,10 +7,11 @@ import { initialBounds } from './model/board';
 import { useBoard } from './model/useBoard';
 import { getBottomSpace, getContentBounds, VIEW_PADDING } from './model/boardView';
 import { useBoardView } from './model/useBoardView';
+import type { CloudUser } from '../sync/model/useCloudAuth';
 
 /** Полотно связывает окна с моделью; прокрутка и выбранное окно не изменяют содержимое списков. */
-export function Board() {
-  const board = useBoard();
+export function Board({ user = null }: { user?: CloudUser | null }) {
+  const board = useBoard(user);
   const viewportRef = useRef<HTMLDivElement>(null);
   const content = getContentBounds(board.lists);
   const selected = board.lists.find((list) => list.id === board.activeId);
@@ -61,6 +62,7 @@ export function Board() {
         onBounds={(bounds) => { view.freeze(); if (selected) board.updateBounds(selected.id, bounds); }}
       />
       {board.storageError && <div className="board-error" role="alert"><Icon name="alert" /><p>{board.storageError}</p></div>}
+      {user && board.sync.status === 'error' && <div className="board-error" role="status"><Icon name="alert" /><p>Не удалось синхронизировать задачи. Локальные изменения ожидают отправки; повторим при восстановлении связи.</p></div>}
       <div className="board-viewport" ref={viewportRef} tabIndex={0} role="region" aria-label="Полотно со списками" aria-describedby="board-keyboard-hint">
         <div className="board-stage" style={{ width, height, backgroundSize: `${Math.max(16, 24 * view.scale)}px ${Math.max(16, 24 * view.scale)}px` }}>
           <div className="board-canvas" data-scale={view.scale} style={{ width: content.right + 80, height: content.bottom + 80, transform: `translate(${VIEW_PADDING}px, ${VIEW_PADDING}px) scale(${view.scale})` }}>
@@ -81,7 +83,7 @@ export function Board() {
         {!board.lists.length && <div className="board-empty"><Icon name="list" /><h2>Чистое полотно для ваших дел</h2><p>Создайте первый список и расположите его как удобно.</p><button className="button-primary" type="button" onClick={createList}><Icon name="plus" />Создать список</button></div>}
       </div>
       <BoardZoom scale={view.scale} automatic={view.automatic} fittingSelected={view.fittingSelected} disabled={!board.lists.length} onScale={view.setScale} onFit={view.fitSelected} onOverview={view.fitAll} />
-      <div className="board-bottom-bar"><span id="board-keyboard-hint">Тяните за ручку в шапке или угол. Стрелки на ручках: 10 px, с Shift — 1 px.</span><span>Списков: {board.lists.length} · Сохраняется в браузере</span></div>
+      <div className="board-bottom-bar"><span id="board-keyboard-hint">Тяните за ручку в шапке или угол. Стрелки на ручках: 10 px, с Shift — 1 px.</span><span>Списков: {board.lists.length} · {user ? <span role="status">{board.sync.status === 'saved' ? 'Синхронизировано' : board.sync.status === 'error' ? <button className="sync-retry" type="button" onClick={board.sync.retry}>Повторить синхронизацию</button> : 'Синхронизация…'}</span> : 'Сохраняется в браузере'}</span></div>
     </div>
   );
 }

@@ -24,6 +24,16 @@ function firstList(): BoardList {
   return { id: 'my-tasks', title: 'Мои задачи', tasks: [], zIndex: 1, ...initialBounds() };
 }
 
+/** Общая граница доверия для localStorage, облака и тестовых транспортов. */
+export function parseBoard(value: unknown): BoardList[] {
+  if (typeof value !== 'object' || value === null) throw new Error('Invalid board');
+  const data = value as Record<string, unknown>;
+  if (data.version !== 1 || !Array.isArray(data.lists) || !data.lists.every(isList) ||
+      new Set(data.lists.map((list) => list.id)).size !== data.lists.length ||
+      new Set(data.lists.map((list) => list.zIndex)).size !== data.lists.length) throw new Error('Invalid lists');
+  return data.lists;
+}
+
 /** Старый единственный список читается только при отсутствии полотна. Исходная запись не удаляется. */
 export function loadBoard(): { lists: BoardList[]; error: string | null } {
   try {
@@ -32,13 +42,7 @@ export function loadBoard(): { lists: BoardList[]; error: string | null } {
       const legacy = loadTasks();
       return { lists: [{ ...firstList(), tasks: legacy.tasks }], error: legacy.error };
     }
-    const value: unknown = JSON.parse(raw);
-    if (typeof value !== 'object' || value === null) throw new Error('Invalid board');
-    const data = value as Record<string, unknown>;
-    if (data.version !== 1 || !Array.isArray(data.lists) || !data.lists.every(isList) ||
-        new Set(data.lists.map((list) => list.id)).size !== data.lists.length ||
-        new Set(data.lists.map((list) => list.zIndex)).size !== data.lists.length) throw new Error('Invalid lists');
-    return { lists: data.lists, error: null };
+    return { lists: parseBoard(JSON.parse(raw)), error: null };
   } catch {
     return {
       lists: [firstList()],

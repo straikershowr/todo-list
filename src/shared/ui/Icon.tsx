@@ -4,6 +4,7 @@ const paths = {
   check: 'm5 12 4 4L19 6',
   plus: 'M12 5v14M5 12h14',
   minus: 'M5 12h14',
+  cloud: 'M7 18H6a4 4 0 0 1-.7-7.9A7 7 0 0 1 19 9a4.5 4.5 0 0 1-1 9h-1M9 15l3-3 3 3M12 12v9',
   fit: 'M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5',
   close: 'm6 6 12 12M6 18 18 6',
   grip: 'M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01',

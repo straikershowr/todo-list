@@ -1,18 +1,39 @@
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { isValidTaskTitle, normalizeTaskTitle, type Task } from '../../tasks/model/task';
 import { loadBoard, saveBoard } from '../lib/boardStorage';
 import { loadActiveList, saveActiveList } from '../lib/boardSelection';
 import { constrainBounds, MAX_LIST_TITLE, type BoardList, type Bounds } from './board';
-import { boardReducer } from './boardReducer';
+import { boardReducer, type BoardAction } from './boardReducer';
+import { loadSyncCache } from '../../sync/lib/syncStorage';
+import { useBoardSync } from '../../sync/model/useBoardSync';
+import type { CloudUser } from '../../sync/model/useCloudAuth';
 
 /** Единственный источник данных всех окон; выбранный список сохраняется как отдельное предпочтение. */
-export function useBoard() {
-  const [initial] = useState(loadBoard);
-  const [lists, dispatch] = useReducer(boardReducer, initial.lists);
+export function useBoard(user: CloudUser | null = null) {
+  const [initial] = useState(() => user ? loadSyncCache(user.id) : { ...loadBoard(), base: null, importLocal: false });
+  const [lists, setLists] = useState(initial.lists);
+  const currentLists = useRef(lists);
   const [storageError, setStorageError] = useState(initial.error);
   const [activeId, setActiveId] = useState(() => loadActiveList(initial.lists));
   const lastSelected = useRef(activeId);
   const lastSaved = useRef(lists);
+  const replaceLists = useCallback((next: BoardList[]) => {
+    currentLists.current = next;
+    setLists(next);
+  }, []);
+  const sync = useBoardSync(user, initial, replaceLists, setStorageError);
+
+  function dispatch(action: BoardAction) {
+    const next = boardReducer(currentLists.current, action);
+    if (next === currentLists.current) return;
+    // Ref обновляется вместе с командой: сетевой ответ видит и ещё не отрисованные правки React.
+    replaceLists(next);
+    if (user) sync.change(next);
+  }
+
+  useEffect(() => {
+    if (!lists.some((list) => list.id === activeId)) setActiveId(lists[0]?.id ?? null);
+  }, [lists, activeId]);
 
   useEffect(() => {
     if (lastSelected.current === activeId) return;
@@ -22,7 +43,7 @@ export function useBoard() {
 
   useEffect(() => {
     // Включая StrictMode: открытие не перезаписывает повреждённые или ещё не перенесённые данные.
-    if (lastSaved.current === lists) return;
+    if (user || lastSaved.current === lists) return;
     try {
       saveBoard(lists);
       lastSaved.current = lists;
@@ -30,7 +51,7 @@ export function useBoard() {
     } catch {
       setStorageError('Не удалось сохранить задачи и расположение списков. Они доступны в этой вкладке, но могут пропасть после обновления страницы.');
     }
-  }, [lists]);
+  }, [lists, user]);
 
   function selectList(id: string) {
     if (!lists.some((list) => list.id === id)) return;
@@ -81,5 +102,5 @@ export function useBoard() {
     dispatch({ type: 'task-changed', id, action: { type: 'removed', id: taskId } });
   }
 
-  return { lists, activeId, storageError, selectList, addList, removeList, renameList, updateBounds, addTask, toggleTask, removeTask };
+  return { lists, activeId, storageError, sync, selectList, addList, removeList, renameList, updateBounds, addTask, toggleTask, removeTask };
 }
